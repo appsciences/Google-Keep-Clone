@@ -48,7 +48,16 @@ const Notes = () => {
     useEffect(() => {
         const onSearch = (e) => setQuery(e.detail || '');
         window.addEventListener('notes-search', onSearch);
-        return () => window.removeEventListener('notes-search', onSearch);
+        // Listen for a request to switch to neutral mode (e.g., Enter in search)
+        const onGoNeutral = () => {
+            setMode('neutral');
+            setSelectedIndex(0);
+        };
+        window.addEventListener('notes-go-neutral', onGoNeutral);
+        return () => {
+            window.removeEventListener('notes-search', onSearch);
+            window.removeEventListener('notes-go-neutral', onGoNeutral);
+        };
     }, []);
 
     const filteredNotes = notes.filter(n => {
@@ -60,6 +69,7 @@ const Notes = () => {
     // Global keyboard shortcuts
     useEffect(() => {
         const onKeyDown = (e) => {
+            if (e.defaultPrevented) return;
             // Ignore when typing in inputs/textareas
             const tag = document.activeElement?.tagName?.toLowerCase();
             const isTyping = tag === 'input' || tag === 'textarea';
