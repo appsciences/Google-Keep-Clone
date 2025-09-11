@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 import { styled } from '@mui/material/styles';
 
@@ -37,6 +37,28 @@ const Header = ({ handleDrawer, open }) => {
     const location = useLocation();
     const pathName = capitalize(location.pathname.substring(1));
 
+    const searchRef = useRef(null);
+
+    // Global '/' shortcut focuses the search bar
+    useEffect(() => {
+        const onKeyDown = (e) => {
+            const active = document.activeElement;
+            const tag = active?.tagName?.toLowerCase();
+            const isTyping = tag === 'input' || tag === 'textarea' || active?.isContentEditable;
+            if (isTyping) return;
+            if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey) {
+                e.preventDefault();
+                if (searchRef.current) {
+                    searchRef.current.focus();
+                    // Select existing text for quick overwrite
+                    if (typeof searchRef.current.select === 'function') searchRef.current.select();
+                }
+            }
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, []);
+
     return (
         <Navbar open={open}>
             <Toolbar>
@@ -54,6 +76,30 @@ const Header = ({ handleDrawer, open }) => {
     <TextField
       size="small"
       placeholder="Search notes"
+      inputRef={searchRef}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          e.stopPropagation();
+          // Blur the search input and signal Neutral mode
+          if (searchRef.current && typeof searchRef.current.blur === 'function') {
+            // Defer blur to keep activeElement as input during this event
+            setTimeout(() => searchRef.current && searchRef.current.blur(), 0);
+          }
+          window.dispatchEvent(new CustomEvent('notes-go-neutral'));
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          e.stopPropagation();
+          // Clear field, clear results, blur, and go neutral
+          if (searchRef.current) {
+            searchRef.current.value = '';
+            // notify listeners that query is cleared
+            window.dispatchEvent(new CustomEvent('notes-search', { detail: '' }));
+            setTimeout(() => searchRef.current && searchRef.current.blur(), 0);
+          }
+          window.dispatchEvent(new CustomEvent('notes-go-neutral'));
+        }
+      }}
       onChange={(e) => {
         const query = e.target.value;
         window.dispatchEvent(new CustomEvent('notes-search', { detail: query }));
