@@ -22,7 +22,7 @@ const reorder = (list, startIndex, endIndex) => {
 
 const Notes = () => {
 
-    const { notes, setNotes } = useContext(DataContext);
+    const { notes, setNotes, setDeletedNotes } = useContext(DataContext);
     const [selectedIndex, setSelectedIndex] = useState(0);
     const [mode, setMode] = useState('create'); // 'create' | 'neutral' | 'view' | 'edit'
     const [openDialog, setOpenDialog] = useState(false);
@@ -94,12 +94,30 @@ const Notes = () => {
                 return;
             }
 
-            // Enter to open selected note in edit mode
+            // Enter to open selected note in edit mode (disabled when event prevented)
             if (!isTyping && e.key === 'Enter' && filteredNotes.length > 0) {
                 e.preventDefault();
                 const idx = clampIndex(selectedIndex);
                 setSelectedIndex(idx);
                 setMode('edit');
+                return;
+            }
+
+            // Cmd/Ctrl + Backspace: move selected note to Trash (deleted items)
+            if (!isTyping && (e.metaKey || e.ctrlKey) && e.key === 'Backspace' && filteredNotes.length > 0) {
+                e.preventDefault();
+                const idx = clampIndex(selectedIndex);
+                const noteToDelete = filteredNotes[idx];
+                if (!noteToDelete) return;
+                // Remove from active notes
+                setNotes(prev => prev.filter(n => n.id !== noteToDelete.id));
+                // Add to deleted with timestamp for 7-day cleanup
+                setDeletedNotes(prev => [...prev, { ...noteToDelete, createdAt: Date.now() }]);
+                // Adjust selection to previous item if we deleted the last in the list
+                const wasLast = idx >= filteredNotes.length - 1;
+                const nextIdx = wasLast ? Math.max(idx - 1, 0) : idx;
+                setSelectedIndex(nextIdx);
+                setMode('neutral');
                 return;
             }
         };
@@ -113,23 +131,37 @@ const Notes = () => {
 
             {
                 notes.length === 0 ? (
-                    <Box sx={{
-                        display: 'flex',
-                        flexDirection: 'column',
-                        alignItems: 'center',
-                        marginTop: '5rem',
-                    }}>
-                        <LightbulbOutlined sx={{
-                            backgroundSize: '120px 120px',
-                            height: '120px',
-                            margin: '20px',
-                            opacity: '.1',
-                            width: '120px',
-                        }} />
-                        <Typography sx={{ fontSize: '1.375rem' }} align='center' variant="h6" color="text.secondary">
-                            Notes you add appear here
-                        </Typography>
-                    </Box>
+                    mode === 'create' ? (
+                        <Box sx={{ p: 2 }}>
+                            <Editor
+                                mode='create'
+                                onSave={(note) => {
+                                    setNotes(prev => [note, ...prev]);
+                                    setSelectedIndex(0);
+                                    setMode('neutral');
+                                }}
+                                onCancel={() => setMode('neutral')}
+                            />
+                        </Box>
+                    ) : (
+                        <Box sx={{
+                            display: 'flex',
+                            flexDirection: 'column',
+                            alignItems: 'center',
+                            marginTop: '5rem',
+                        }}>
+                            <LightbulbOutlined sx={{
+                                backgroundSize: '120px 120px',
+                                height: '120px',
+                                margin: '20px',
+                                opacity: '.1',
+                                width: '120px',
+                            }} />
+                            <Typography sx={{ fontSize: '1.375rem' }} align='center' variant="h6" color="text.secondary">
+                                Notes you add appear here
+                            </Typography>
+                        </Box>
+                    )
                 ) :
                     (
                         <Container maxWidth="xl">
